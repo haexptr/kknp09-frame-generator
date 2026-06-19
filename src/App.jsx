@@ -170,6 +170,8 @@ export default function App() {
             if (e.data.size > 0) chunksRef.current.push(e.data);
         };
 
+        const vid = videoRef.current;
+
         recorder.onstop = () => {
             const blob = new Blob(chunksRef.current, { type: "video/webm" });
             const url = URL.createObjectURL(blob);
@@ -177,30 +179,32 @@ export default function App() {
             setIsRendering(false);
             setRenderDone(true);
             setRenderProgress(100);
+            vid.pause();
         };
 
-        const vid = videoRef.current;
-        vid.currentTime = 0;
-        vid.pause();
-
-        await new Promise((r) => setTimeout(r, 100));
+        // Tunggu video kembali ke detik 0
+        await new Promise((resolve) => {
+            const onSeeked = () => {
+                vid.removeEventListener("seeked", onSeeked);
+                resolve();
+            };
+            vid.addEventListener("seeked", onSeeked);
+            vid.currentTime = 0;
+        });
 
         const dur = vid.duration;
-        const fps = 30;
-        const frameCount = Math.floor(dur * fps);
+        const startTime = performance.now();
 
         recorder.start();
-
-        let frame = 0;
+        vid.play(); // Jalankan video agar gambar bergerak
 
         const renderFrame = () => {
-            if (frame >= frameCount) {
+            // Karena MediaRecorder merekam secara real-time, kita stop berdasarkan waktu aktual
+            const elapsed = (performance.now() - startTime) / 1000;
+            if (elapsed >= dur) {
                 recorder.stop();
                 return;
             }
-
-            const t = frame / fps;
-            vid.currentTime = t;
 
             ctx.clearRect(0, 0, OUTPUT_W, OUTPUT_H);
             ctx.fillStyle = "#000";
@@ -216,15 +220,13 @@ export default function App() {
             ctx.drawImage(vid, ox, oy, drawW, drawH);
             ctx.drawImage(frameImg, 0, 0, OUTPUT_W, OUTPUT_H);
 
-            const pct = Math.round((frame / frameCount) * 100);
+            const pct = Math.round((elapsed / dur) * 100);
             setRenderProgress(pct);
 
-            frame++;
             requestAnimationFrame(renderFrame);
         };
 
-        vid.onseeked = () => { };
-        renderFrame();
+        requestAnimationFrame(renderFrame);
     };
 
     const formatTime = (s) => {
