@@ -151,6 +151,25 @@ export default function App() {
 
         const stream = canvas.captureStream(30);
 
+        // Ambil stream audio dari video asli
+        const vid = videoRef.current;
+        let videoStream;
+        try {
+            if (vid.captureStream) {
+                videoStream = vid.captureStream();
+            } else if (vid.mozCaptureStream) {
+                videoStream = vid.mozCaptureStream();
+            }
+        } catch (err) {
+            console.warn("Gagal mendapatkan stream video:", err);
+        }
+
+        if (videoStream) {
+            videoStream.getAudioTracks().forEach(track => {
+                stream.addTrack(track);
+            });
+        }
+
         let mimeType = "video/webm;codecs=vp9";
         if (!MediaRecorder.isTypeSupported(mimeType)) {
             mimeType = "video/webm;codecs=vp8";
@@ -162,6 +181,7 @@ export default function App() {
         const recorder = new MediaRecorder(stream, {
             mimeType,
             videoBitsPerSecond: 8000000,
+            audioBitsPerSecond: 128000,
         });
         mediaRecorderRef.current = recorder;
         chunksRef.current = [];
@@ -170,7 +190,6 @@ export default function App() {
             if (e.data.size > 0) chunksRef.current.push(e.data);
         };
 
-        const vid = videoRef.current;
 
         recorder.onstop = () => {
             const blob = new Blob(chunksRef.current, { type: "video/webm" });
@@ -280,7 +299,6 @@ export default function App() {
                                             src={videoURL}
                                             className="absolute inset-0 w-full h-full object-cover"
                                             playsInline
-                                            muted
                                             loop
                                             onLoadedData={handleVideoLoaded}
                                             onTimeUpdate={handleTimeUpdate}
